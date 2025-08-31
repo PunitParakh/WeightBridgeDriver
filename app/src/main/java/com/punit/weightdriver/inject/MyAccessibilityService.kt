@@ -16,16 +16,45 @@ class MyAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "MyAccessibilityService"
+
+        private const val PREFS_NAME = "weight_prefs"
+        private const val KEY_AUTO_INSERT = "auto_insert_enabled"
+        private const val KEY_CLIPBOARD = "clipboard_enabled"
     }
 
     private val br = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
             if (intent?.action == UsbReaderService.ACTION_WEIGHT) {
-                val w = intent.getStringExtra(UsbReaderService.EXTRA_WEIGHT) ?: return
-                Log.d(TAG, "Received weight broadcast: $w")
+                var w = intent.getStringExtra(UsbReaderService.EXTRA_WEIGHT) ?: return
+
+                // ✅ Trim leading zeros
+                w = w.replaceFirst("^0+(\\d)".toRegex(), "$1")
+
+                // ✅ Check switches from prefs
+                val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+                val autoInsertEnabled = prefs.getBoolean(KEY_AUTO_INSERT, true)
+                val clipboardEnabled = prefs.getBoolean(KEY_CLIPBOARD, true)
+
+                Log.d(TAG, "Received weight: $w autoInsert=$autoInsertEnabled clipboard=$clipboardEnabled")
+
                 try {
-                    val ok = injectWeightSmart(w)
-                    Log.d(TAG, "injectWeightSmart success=$ok value=$w")
+                    if (autoInsertEnabled) {
+                        // try injecting to focused text field
+                        val ok = injectWeightSmart(w)
+                        Log.d(TAG, "injectWeightSmart success=$ok value=$w")
+                    } else if (clipboardEnabled) {
+                        // only copy to clipboard if enabled
+                        try {
+                            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                            cm.setPrimaryClip(ClipData.newPlainText("weight", w))
+                            Log.d(TAG, "Copied to clipboard only: $w")
+                        } catch (cEx: Exception) {
+                            Log.e(TAG, "Clipboard set failed", cEx)
+                        }
+                    } else {
+                        // neither auto-insert nor clipboard → DB already handled in service
+                        Log.d(TAG, "Both autoInsert & clipboard disabled → just DB")
+                    }
                 } catch (t: Throwable) {
                     Log.e(TAG, "inject exception", t)
                 }
@@ -54,83 +83,65 @@ class MyAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    /**
-     * Smart injection:
-     * - finds focused editable node
-     * - detects if current text is a placeholder (hint/contentDesc or short digit-less text when not focused)
-     * - if selection info available, insert at cursor preserving surrounding text
-     * - otherwise append to the end
-     * - fallback to clipboard+paste if ACTION_SET_TEXT fails
-     */
     private fun injectWeightSmart(weight: String): Boolean {
-        val root = rootInActiveWindow ?: return false
-        val target = findFocusEditable(root) ?: return false
+        if (tryInject(weight)) return true
+        for (i in 1..3) {
+            try { Thread.sleep(200L) } catch (_: InterruptedException) {}
+            if (tryInject(weight)) {
+                Log.d(TAG, "Retry #$i succeeded")
+                return true
+            }
+        }
+        Log.w(TAG, "Injection failed after retries")
+        return false
+    }
 
-        return try {
-            // Current visible text (may be hint or actual)
+    private fun tryInject(weight: String): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val target = findFocusEditable(root) ?: findFirstEditable(root) ?: return false
+
+        try {
             val current = target.text?.toString() ?: ""
-            // hintText available on API 26+
             val hint = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) (target.hintText?.toString() ?: "") else ""
             val contentDesc = target.contentDescription?.toString() ?: ""
 
-            // Heuristic: treat current as placeholder if it equals hint/contentDescription,
-            // or if field is not focused and text is short & contains no digits (common placeholder pattern).
             val isPlaceholderByHint = current.isNotEmpty() && (current == hint || current == contentDesc)
             val isPlaceholderHeuristic = (!target.isFocused) && current.isNotEmpty() &&
                     current.length <= 20 && !current.any { it.isDigit() }
 
             val treatAsEmpty = current.isBlank() || isPlaceholderByHint || isPlaceholderHeuristic
 
-            // Try to read selection indices (may throw on some nodes, guard it)
-            var selStart = -1
-            var selEnd = -1
-            try {
-                selStart = target.textSelectionStart
-                selEnd = target.textSelectionEnd
-            } catch (_: Exception) { /* selection not available */ }
+            val selStart = runCatching { target.textSelectionStart }.getOrDefault(-1)
+            val selEnd = runCatching { target.textSelectionEnd }.getOrDefault(-1)
 
-            // If selection not available, append at end or replace placeholder
-            if (selStart < 0 || selEnd < 0) {
-                val newText = if (treatAsEmpty) weight else (current + weight)
-                val args = Bundle().apply {
-                    putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newText)
-                }
-                if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-                    // try to place cursor after inserted weight
-                    val pos = if (treatAsEmpty) weight.length else (current + weight).length
-                    setSelectionSafe(target, pos, pos)
-                    return true
-                }
-                // fallback: clipboard + set selection to end + paste
+            if (!treatAsEmpty) {
+                // ✅ preserve formatting: use clipboard paste
                 val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                 cm.setPrimaryClip(ClipData.newPlainText("weight", weight))
-                val len = if (treatAsEmpty) 0 else current.length
-                setSelectionSafe(target, len, len)
+                val insertPos = if (selStart >= 0) selStart else current.length
+                setSelectionSafe(target, insertPos, insertPos)
                 return target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
             }
 
-            // We have selection info: insert weight at selStart...selEnd
-            val pre = if (treatAsEmpty) "" else current.substring(0, selStart.coerceIn(0, current.length))
-            val post = if (treatAsEmpty) "" else current.substring(selEnd.coerceIn(0, current.length))
-            val newText = pre + weight + post
+            // Empty field or placeholder → safe set full text
             val args = Bundle().apply {
-                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, newText)
+                putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, weight)
             }
             if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-                // set cursor after inserted text
-                val newCursor = (pre + weight).length
-                setSelectionSafe(target, newCursor, newCursor)
+                val pos = weight.length
+                setSelectionSafe(target, pos, pos)
                 return true
             }
 
-            // fallback: clipboard + selection at selStart + paste
+            // fallback clipboard
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             cm.setPrimaryClip(ClipData.newPlainText("weight", weight))
-            setSelectionSafe(target, selStart, selStart)
+            val len = if (treatAsEmpty) 0 else current.length
+            setSelectionSafe(target, len, len)
             return target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
 
         } catch (e: Exception) {
-            Log.e(TAG, "injectWeightSmart failed", e)
+            Log.e(TAG, "tryInject failed", e)
             return false
         }
     }
@@ -143,9 +154,7 @@ class MyAccessibilityService : AccessibilityService() {
             }
             @Suppress("DEPRECATION")
             node.performAction(AccessibilityNodeInfo.ACTION_SET_SELECTION, selArgs)
-        } catch (t: Throwable) {
-            // ignore - best-effort
-        }
+        } catch (_: Throwable) { }
     }
 
     private fun findFocusEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
@@ -153,6 +162,16 @@ class MyAccessibilityService : AccessibilityService() {
         for (i in 0 until node.childCount) {
             val c = node.getChild(i) ?: continue
             val f = findFocusEditable(c)
+            if (f != null) return f
+        }
+        return null
+    }
+
+    private fun findFirstEditable(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+        if (node.isEditable) return node
+        for (i in 0 until node.childCount) {
+            val c = node.getChild(i) ?: continue
+            val f = findFirstEditable(c)
             if (f != null) return f
         }
         return null

@@ -9,25 +9,12 @@ import androidx.recyclerview.widget.ListAdapter
 import androidx.recyclerview.widget.RecyclerView
 import com.punit.weightdriver.R
 import com.punit.weightdriver.core.DeviceKey
-import com.punit.weightdriver.data.DeviceProfile
 
 class DevicesAdapter(private val listener: OnDeviceClick)
-    : ListAdapter<DeviceProfile, DevicesAdapter.VH>(DIFF) {
-
-    private var connected: Set<DeviceKey> = emptySet()
+    : ListAdapter<DeviceKey, DevicesAdapter.VH>(DIFF) {
 
     interface OnDeviceClick {
-        fun onDeviceClick(profile: DeviceProfile)
-    }
-
-    fun submit(profiles: List<DeviceProfile>, connectedSet: Set<DeviceKey>) {
-        this.connected = connectedSet
-        submitList(profiles)
-    }
-
-    fun refreshConnected(connectedSet: Set<DeviceKey>) {
-        this.connected = connectedSet
-        notifyDataSetChanged()
+        fun onDeviceClick(device: DeviceKey)
     }
 
     override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
@@ -37,34 +24,33 @@ class DevicesAdapter(private val listener: OnDeviceClick)
 
     override fun onBindViewHolder(holder: VH, position: Int) {
         val item = getItem(position)
-        holder.bind(item, connected)
+        holder.bind(item)
         holder.itemView.setOnClickListener { listener.onDeviceClick(item) }
     }
 
     class VH(v: View): RecyclerView.ViewHolder(v) {
         private val title: TextView = v.findViewById(R.id.txtTitle)
         private val subtitle: TextView = v.findViewById(R.id.txtSubtitle)
+        // item_device must contain a badge view (txtBadge) — if not present, remove these lines
+//        private val badge: TextView? = v.findViewById(R.id.txtBadge)
 
-        fun bind(p: DeviceProfile, connected: Set<DeviceKey>) {
-            val name = p.displayName ?: "VID:${p.vid} PID:${p.pid}" + (p.serial?.let { " ($it)" } ?: "")
-            title.text = name
-            subtitle.text = "Baud ${p.baudRate}, ${p.dataBits}N${p.stopBits}, parity ${p.parity}, port ${p.portIndex}"
+        fun bind(dk: DeviceKey) {
+            val serialPart = dk.serial?.let { " (S:$it)" } ?: ""
+            title.text = "VID:${dk.vid} PID:${dk.pid}$serialPart"
+            subtitle.text = "Vendor ID: ${dk.vid}  Product ID: ${dk.pid}"
 
-            // safer check: match VID+PID, and serial only if both sides are not null
-            val isConnected = connected.any { dev ->
-                dev.vid == p.vid && dev.pid == p.pid &&
-                        (p.serial == null || dev.serial == null || dev.serial == p.serial)
-            }
-
-            // Show connection state inside subtitle instead of missing badge
-            subtitle.append(if (isConnected) " • Connected" else " • Disconnected")
+//            badge?.text = "Connected" // adapter only shows connected devices
+//            badge?.setBackgroundResource(R.drawable.badge_connected)
         }
     }
 
     companion object {
-        private val DIFF = object : DiffUtil.ItemCallback<DeviceProfile>() {
-            override fun areItemsTheSame(oldItem: DeviceProfile, newItem: DeviceProfile) = oldItem.id == newItem.id
-            override fun areContentsTheSame(oldItem: DeviceProfile, newItem: DeviceProfile) = oldItem == newItem
+        private val DIFF = object : DiffUtil.ItemCallback<DeviceKey>() {
+            override fun areItemsTheSame(oldItem: DeviceKey, newItem: DeviceKey): Boolean {
+                return oldItem.vid == newItem.vid && oldItem.pid == newItem.pid &&
+                        (oldItem.serial == newItem.serial)
+            }
+            override fun areContentsTheSame(oldItem: DeviceKey, newItem: DeviceKey) = oldItem == newItem
         }
     }
 }

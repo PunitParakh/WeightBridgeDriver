@@ -15,75 +15,50 @@ import com.punit.weightdriver.core.UsbDeviceMonitor
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 
-class DevicesFragment : Fragment() {
+class DevicesFragment : Fragment(), DevicesAdapter.OnDeviceClick {
 
     private lateinit var recycler: RecyclerView
-    private lateinit var txtEmpty: TextView
-    private val adapter = DeviceAdapter()
+    private lateinit var adapter: DevicesAdapter
+    private lateinit var emptyView: TextView
 
-    private lateinit var monitor: UsbDeviceMonitor
-    private var current: List<DeviceKey> = emptyList()
+    private val monitor by lazy { UsbDeviceMonitor.getInstance(requireContext()) }
 
     override fun onCreateView(
-        inflater: LayoutInflater,
-        container: ViewGroup?,
+        inflater: LayoutInflater, container: ViewGroup?,
         savedInstanceState: Bundle?
     ): View {
         val v = inflater.inflate(R.layout.fragment_devices, container, false)
         recycler = v.findViewById(R.id.recyclerDevices)
-        txtEmpty = v.findViewById(R.id.txtEmptyDevices)
+        emptyView = v.findViewById(R.id.txtEmptyDevices)
 
+        adapter = DevicesAdapter(this)
         recycler.layoutManager = LinearLayoutManager(requireContext())
         recycler.adapter = adapter
-
-        monitor = UsbDeviceMonitor.getInstance(requireContext())
 
         return v
     }
 
-    override fun onResume() {
-        super.onResume()
+    override fun onStart() {
+        super.onStart()
+        // Subscribe to connected set from monitor and update UI
         viewLifecycleOwner.lifecycleScope.launch {
-            monitor.connected.collectLatest { set ->
-                current = set.toList()
-                adapter.submit(current)
-                updateVisibility()
+            monitor.connected.collectLatest { connectedSet ->
+                val list: List<DeviceKey> = connectedSet.toList().sortedWith(compareBy({ it.vid }, { it.pid }))
+                adapter.submitList(list)
+                if (list.isEmpty()) {
+                    emptyView.visibility = View.VISIBLE
+                    recycler.visibility = View.GONE
+                } else {
+                    emptyView.visibility = View.GONE
+                    recycler.visibility = View.VISIBLE
+                }
             }
         }
     }
 
-    private fun updateVisibility() {
-        if (current.isEmpty()) {
-            recycler.visibility = View.GONE
-            txtEmpty.visibility = View.VISIBLE
-        } else {
-            recycler.visibility = View.VISIBLE
-            txtEmpty.visibility = View.GONE
-        }
-    }
-
-    inner class DeviceAdapter : RecyclerView.Adapter<DeviceAdapter.VH>() {
-        private var items: List<DeviceKey> = emptyList()
-        fun submit(list: List<DeviceKey>) { items = list; notifyDataSetChanged() }
-
-        inner class VH(v: View) : RecyclerView.ViewHolder(v) {
-            val title: TextView = v.findViewById(R.id.txtTitle)
-            val subtitle: TextView = v.findViewById(R.id.txtSubtitle)
-        }
-
-        override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): VH {
-            val v = LayoutInflater.from(parent.context)
-                .inflate(R.layout.item_device, parent, false)
-            return VH(v)
-        }
-
-        override fun onBindViewHolder(holder: VH, position: Int) {
-            val d = items[position]
-            val serial = d.serial?.takeIf { it.isNotBlank() } ?: "—"
-            holder.title.text = "VID:${d.vid} PID:${d.pid}"
-            holder.subtitle.text = "Serial: $serial"
-        }
-
-        override fun getItemCount(): Int = items.size
+    override fun onDeviceClick(device: DeviceKey) {
+        // For now show a simple edit / info action. You can expand to a dialog later.
+        // We'll just log / no-op to avoid crashes:
+        // Toast.makeText(requireContext(), "Clicked ${device.vid}:${device.pid}", Toast.LENGTH_SHORT).show()
     }
 }

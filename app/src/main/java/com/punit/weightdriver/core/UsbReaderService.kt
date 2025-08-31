@@ -171,7 +171,7 @@ class UsbReaderService : Service() {
                             if (weight.isNotEmpty()) {
                                 broadcastWeight(weight)
                                 // ✅ save to DB
-                                saveWeight(weight)
+//                                saveWeight(weight)
                             }
                         }
                         sb.setLength(0)
@@ -188,6 +188,17 @@ class UsbReaderService : Service() {
                 try { port?.close() } catch (_: Exception) {}
                 port = null
             }
+        }
+    }
+
+    private fun normalizeWeight(raw: String): String {
+        return try {
+            val cleaned = raw.trim().replace(Regex("[^0-9.]"), "")
+            if (cleaned.isEmpty()) return raw
+            val d = cleaned.toDouble()
+            if (cleaned.contains(".")) String.format("%.2f", d) else d.toString()
+        } catch (_: Exception) {
+            raw
         }
     }
 

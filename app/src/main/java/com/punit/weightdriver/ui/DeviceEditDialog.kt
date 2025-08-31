@@ -119,12 +119,12 @@ class DeviceEditDialog : DialogFragment() {
                     repoIO.update(updated)
 
                     // notify service to reload profile if needed
-                    val i = Intent(UsbReaderService.ACTION_PROFILE_UPDATED).apply {
-                        putExtra("vid", updated.vid)
-                        putExtra("pid", updated.pid)
-                        putExtra("serial", updated.serial) // may be null, but safe
-                    }
-                    requireContext().sendBroadcast(i)
+//                    val i = Intent(UsbReaderService.ACTION_PROFILE_UPDATED).apply {
+//                        putExtra("vid", updated.vid)
+//                        putExtra("pid", updated.pid)
+//                        putExtra("serial", updated.serial) // may be null, but safe
+//                    }
+//                    requireContext().sendBroadcast(i)
 
                     withContext(Dispatchers.Main) {
                         dialog.dismiss()

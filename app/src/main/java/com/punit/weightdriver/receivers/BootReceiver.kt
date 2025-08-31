@@ -7,14 +7,13 @@ import android.os.Build
 import com.punit.weightdriver.core.UsbReaderService
 
 class BootReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
-        if (Intent.ACTION_BOOT_COMPLETED == intent.action) {
-            val serviceIntent = Intent(context, UsbReaderService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                context.startForegroundService(serviceIntent)
-            } else {
-                context.startService(serviceIntent)
+    override fun onReceive(context: Context?, intent: Intent?) {
+        if (intent?.action == Intent.ACTION_BOOT_COMPLETED) {
+            context?.let {
+                val i = Intent(it, UsbReaderService::class.java)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) it.startForegroundService(i) else it.startService(i)
             }
         }
     }
 }
+
