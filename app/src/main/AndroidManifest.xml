@@ -3,12 +3,12 @@
     xmlns:tools="http://schemas.android.com/tools"
     package="com.punit.weightdriver">
 
-    <!-- Must be outside <application> -->
-    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <!-- Required for USB host mode -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="true" />
 
-
-    <uses-permission android:name="android.permission.USB_PERMISSION" tools:ignore="MissingPermission"/>
-
+    <!-- Foreground + notifications -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
@@ -32,12 +32,13 @@
             </intent-filter>
         </activity>
 
-
+        <!-- Foreground service for USB reading -->
         <service
             android:name=".core.UsbReaderService"
             android:exported="false"
             android:foregroundServiceType="connectedDevice" />
 
+        <!-- Accessibility service -->
         <service
             android:name=".inject.MyAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
@@ -50,7 +51,7 @@
                 android:resource="@xml/accessibility_service_config" />
         </service>
 
-        <!-- ✅ Single, correct receiver -->
+        <!-- ✅ Receiver for USB ATTACH / DETACH -->
         <receiver
             android:name=".receivers.UsbAttachReceiver"
             android:enabled="true"
@@ -59,14 +60,19 @@
                 <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
                 <action android:name="android.hardware.usb.action.USB_DEVICE_DETACHED" />
             </intent-filter>
-            <!-- Optional filter file; remove this <meta-data> if you don't have /xml/device_filter.xml -->
-            <!--
-            <meta-data
-                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
-                android:resource="@xml/device_filter" />
-            -->
         </receiver>
 
+        <!-- ✅ Receiver for USB permission result -->
+        <receiver
+            android:name=".receivers.UsbPermissionReceiver"
+            android:enabled="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="com.punit.weightdriver.USB_PERMISSION" />
+            </intent-filter>
+        </receiver>
+
+        <!-- Broadcast receiver for weight values -->
         <receiver
             android:name=".core.WeightReceiver"
             android:exported="true">
@@ -75,6 +81,7 @@
             </intent-filter>
         </receiver>
 
+        <!-- Auto-start on boot -->
         <receiver
             android:name=".receivers.BootReceiver"
             android:enabled="true"

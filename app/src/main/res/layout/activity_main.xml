@@ -32,7 +32,6 @@
                 android:text="Device: None"
                 android:textAppearance="?attr/textAppearanceBodyMedium"
                 android:layout_marginTop="6dp" />
-
         </LinearLayout>
     </com.google.android.material.card.MaterialCardView>
 
@@ -75,9 +74,7 @@
                     android:text="Clipboard Only"
                     android:layout_marginStart="8dp" />
             </LinearLayout>
-
         </LinearLayout>
-
     </com.google.android.material.card.MaterialCardView>
 
     <!-- START / STOP BUTTONS -->
@@ -123,49 +120,31 @@
         app:tabMode="fixed"
         app:tabGravity="fill"
         android:layout_marginTop="12dp">
+
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Devices" />
+
         <com.google.android.material.tabs.TabItem
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="Recent" />
     </com.google.android.material.tabs.TabLayout>
 
-    <!-- CONTENT AREA: FrameLayout so we can center the placeholder -->
+    <!-- CONTENT AREA -->
     <FrameLayout
-        android:id="@+id/contentArea"
+        android:id="@+id/fragmentContainer"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
         android:layout_marginTop="8dp">
 
-        <!-- Devices list (fill) -->
-        <androidx.recyclerview.widget.RecyclerView
-            android:id="@+id/rvDevices"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:visibility="gone" />
-
-        <!-- Centered placeholder for "No machine detected" -->
-        <TextView
-            android:id="@+id/tvNoDevices"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            android:gravity="center"
-            android:text="No machine detected"
-            android:textColor="@android:color/darker_gray"
-            android:textSize="16sp"
-            android:visibility="gone" />
-
-        <!-- Recent list (fill) - stacked so we can toggle visibility -->
+        <!-- Recent list only (Devices tab handled via fragment) -->
         <androidx.recyclerview.widget.RecyclerView
             android:id="@+id/rvHistory"
             android:layout_width="match_parent"
             android:layout_height="match_parent"
-            android:visibility="visible" />
-
+            android:visibility="gone" />
     </FrameLayout>
-
 </LinearLayout>
