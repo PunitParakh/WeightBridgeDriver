@@ -114,13 +114,18 @@ class MyAccessibilityService : AccessibilityService() {
             val selStart = runCatching { target.textSelectionStart }.getOrDefault(-1)
             val selEnd = runCatching { target.textSelectionEnd }.getOrDefault(-1)
 
+            val prefs = applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+            val clipboardEnabled = prefs.getBoolean(KEY_CLIPBOARD, true)
+
             if (!treatAsEmpty) {
-                // ✅ preserve formatting: use clipboard paste
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("weight", weight))
-                val insertPos = if (selStart >= 0) selStart else current.length
-                setSelectionSafe(target, insertPos, insertPos)
-                return target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                if (clipboardEnabled) {
+                    // ✅ preserve formatting: use clipboard paste
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText("weight", weight))
+                    val insertPos = if (selStart >= 0) selStart else current.length
+                    setSelectionSafe(target, insertPos, insertPos)
+                    return target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+                }
             }
 
             // Empty field or placeholder → safe set full text
@@ -133,11 +138,13 @@ class MyAccessibilityService : AccessibilityService() {
                 return true
             }
 
-            // fallback clipboard
-            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            cm.setPrimaryClip(ClipData.newPlainText("weight", weight))
-            val len = if (treatAsEmpty) 0 else current.length
-            setSelectionSafe(target, len, len)
+            if (clipboardEnabled) {
+                // fallback clipboard
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("weight", weight))
+                val len = if (treatAsEmpty) 0 else current.length
+                setSelectionSafe(target, len, len)
+            }
             return target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
 
         } catch (e: Exception) {

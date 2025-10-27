@@ -3,14 +3,18 @@
     xmlns:tools="http://schemas.android.com/tools"
     package="com.punit.weightdriver">
 
-    <!-- Required for USB host mode -->
+    <!-- ✅ Required for USB host mode -->
     <uses-feature
         android:name="android.hardware.usb.host"
         android:required="true" />
+    <uses-feature
+        android:name="android.hardware.usb.accessory"
+        android:required="false" />
 
-    <!-- Foreground + notifications -->
+    <!-- ✅ Foreground services + notifications -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CONNECTED_DEVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
 
@@ -32,14 +36,16 @@
             </intent-filter>
         </activity>
 
-        <!-- Foreground service for USB reading -->
+        <!-- ✅ Foreground service for USB reading -->
         <service
             android:name=".core.UsbReaderService"
             android:exported="false"
-            android:foregroundServiceType="connectedDevice"
+            android:enabled="true"
+            android:process=":usb_service"
+            android:foregroundServiceType="dataSync"
             android:stopWithTask="false" />
 
-        <!-- Accessibility service -->
+        <!-- ✅ Accessibility service -->
         <service
             android:name=".inject.MyAccessibilityService"
             android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
@@ -73,7 +79,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Broadcast receiver for weight values -->
+        <!-- ✅ Broadcast receiver for weight values -->
         <receiver
             android:name=".core.WeightReceiver"
             android:exported="true">
@@ -82,7 +88,7 @@
             </intent-filter>
         </receiver>
 
-        <!-- Auto-start on boot -->
+        <!-- ✅ Auto-start on boot -->
         <receiver
             android:name=".receivers.BootReceiver"
             android:enabled="true"

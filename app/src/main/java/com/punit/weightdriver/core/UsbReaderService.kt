@@ -5,6 +5,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.*
+import android.content.pm.ServiceInfo
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
@@ -60,11 +61,21 @@ class UsbReaderService : Service() {
         registerReceiver(detachReceiver, IntentFilter(UsbManager.ACTION_USB_DEVICE_DETACHED))
 
         createChannel()
-        startForeground(NOTIF_ID, buildNotif("Waiting for device…"))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         Log.d(TAG, "onStartCommand intent=$intent")
+
+        // ✅ Start foreground here instead of onCreate
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            startForeground(
+                NOTIF_ID,
+                buildNotif("Waiting for device…"),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+            )
+        } else {
+            startForeground(NOTIF_ID, buildNotif("Waiting for device…"))
+        }
 
         intent?.getIntExtra("vid", -1)?.takeIf { it > 0 }?.let { preferredVid = it }
         intent?.getIntExtra("pid", -1)?.takeIf { it > 0 }?.let { preferredPid = it }
@@ -113,6 +124,7 @@ class UsbReaderService : Service() {
 
         return START_STICKY
     }
+
 
     private fun selectDevice(): UsbDevice? {
         val vid = preferredVid
